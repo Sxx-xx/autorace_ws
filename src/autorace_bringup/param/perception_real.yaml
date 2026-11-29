@@ -20,7 +20,7 @@ bev_projector:
       # Metres the lens sits left of the robot's centre line (- right). 0 until
       # measured: put the robot in the middle of a lane by hand and run
       # tools/lane_center_check.py; it prints the value to set.
-      lateral_offset: 0.0
+      lateral_offset: -0.01   # 0.0 -> -0.01 (practice 2026-11-14): the robot hugged the left (yellow) line; this shifts the lane picture 1 cm right, so it drives 1 cm further right
     bev:
       pixels_per_meter: 1200.0
       width: 800
@@ -99,7 +99,7 @@ detect_lane:
         yellow:
           hue_l: 15
           hue_h: 45
-          saturation_l: 25
+          saturation_l: 40          # 25 -> 40 (2026-11-14): the grey venue floor (H 18, S 26-27, V 160-170) read as yellow; the tape is S 40-70
           saturation_h: 255
           lightness_l: 150
           lightness_h: 255

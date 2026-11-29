@@ -102,6 +102,10 @@ class LevelCrossingMission(Node):
         # fraction of its pictures, so this is seconds, not pictures.
         self.declare_parameter('use_laser', True)
         self.declare_parameter('open_time', 2.0)
+        # Camera only: after the bar is first seen down, keep driving up the lane
+        # at approach_speed for this long before standing still (0 = stop at once).
+        self.declare_parameter('approach_time', 0.0)
+        self.declare_parameter('approach_speed', 0.07)
 
         def value(name):
             return self.get_parameter(name).value
@@ -110,6 +114,8 @@ class LevelCrossingMission(Node):
         self.bar_memory = value('bar_memory')
         self.blocked_distance = value('blocked_distance')
         self.hold_distance = value('stop_gap') + value('robot_front')
+        self.approach_time = value('approach_time')
+        self.approach_speed = value('approach_speed')
         self.hold_tolerance = value('hold_tolerance')
         self.hold_gain = value('hold_gain')
         self.hold_speed = value('hold_speed')
@@ -124,6 +130,7 @@ class LevelCrossingMission(Node):
         self.open_time = value('open_time')
 
         self.phase = None           # None while the mission is not running
+        self.wait_start = 0.0       # when the mission started (camera-only approach)
         self.active_time = 0.0
         self.closed_count = 0       # pictures in a row with the bar down
         self.open_count = 0         # and without
@@ -164,6 +171,7 @@ class LevelCrossingMission(Node):
             if self.phase is None:
                 self.get_logger().info('Level crossing: the bar is down, going up to it.')
                 self.phase = 'wait'
+                self.wait_start = self.active_time
                 self.open_count = 0
                 # The lane was empty before the bar came down; only once
                 # the laser has seen the bar does its going count.
@@ -247,7 +255,15 @@ class LevelCrossingMission(Node):
                     f'Level crossing: the bar not seen down for {self.open_time:.1f} s, going on.')
                 self.phase = 'done'
                 return
-            self.pub_cmd_vel.publish(Twist())
+            twist = Twist()
+            if now - self.wait_start < self.approach_time:
+                # Still going up to the bar, on the arc the lane follower would drive.
+                twist.linear.x = self.approach_speed
+                if self.lane_target is not None and now - self.lane_time < 0.5:
+                    ahead, left = self.lane_target
+                    twist.angular.z = (self.approach_speed * 2.0 * left
+                                       / (ahead * ahead + left * left))
+            self.pub_cmd_vel.publish(twist)
             return
 
         if (self.bar_seen and self.open_count >= self.open_pictures

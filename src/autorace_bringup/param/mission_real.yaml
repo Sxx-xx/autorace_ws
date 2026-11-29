@@ -82,6 +82,9 @@ construction_mission:
     arm_points: 3
     arm_scans: 3
     armed_points: 3
+    # Round the last obstacle the turn to the left is made this much harder
+    # (2026-11-14, by request: steer wide to the left on the last turn). 1.0: as laid.
+    last_left_gain: 1.5
 
 parking_mission:
   ros__parameters:
@@ -91,7 +94,7 @@ parking_mission:
     # 0.29 the robot's front stood over the far line. The front is 0.07
     # ahead of the axle, the tail 0.10 behind it: the axle between 0.22
     # and 0.28 keeps both inside; 0.24 leaves 4 cm at the front.
-    bay_depth: 0.24
+    bay_depth: 0.23           # 0.24 -> 0.23 (2026-11-14): went too far in; 0.22 is the floor (the tail reaches the aisle's edge line)
     speed: 0.16
     # No slowing down on the way to the entrance (the lane follower's top
     # speed is 0.19); the search for the gap runs at road speed.
@@ -103,7 +106,7 @@ parking_mission:
     entrance_limit: 6.0
     entrance_line_min: 0.12
     entrance_empty_pictures: 2
-    entrance_gap_min: 0.05
+    entrance_gap_min: 0.04      # 0.05 -> 0.04 (practice 2026-11-14), for finding the entrance sooner
     # The entrance only from lines seen after the mission starts (no sign
     # in use for now: it follows the construction zone, whose yellow edge
     # had just ended and was taken for the entrance, 2026-10-27).
@@ -126,7 +129,7 @@ parking_mission:
     # ended 7 cm past the bay's centre line, a wheel over the bay's line.
     # Out of the lane on an arc from the lane's beginning instead of the
     # lane follower's own 90 deg turn at the mouth (wheel on the line).
-    swing_lead: 0.14          # the turn on the spot into the bay begins this far before its centre line: at along 0.10 by request (2026-10-27)
+    swing_lead: 0.15          # the turn on the spot into the bay begins this far before its centre line: at along 0.10 by request (2026-10-27); 0.14 -> 0.15 (2026-11-14), 1 cm sooner
     exit_arc: true
     # Out of the bay: straight back to 0.12 m from the aisle's middle, then
     # backwards round a quarter circle of 0.12 m to face down the aisle, in
@@ -159,7 +162,7 @@ parking_mission:
     # yellow line. With 0.15 the turn in (an arc) ended 5-7 cm right of the
     # lane's middle; with 0.19 the turn on the spot ended 8.5 cm right of it
     # in three runs (2026-10-27), so 0.27.
-    entrance_gap_half: 0.15   # 0.17 -> 0.15 by request (turn 2 cm sooner past the yellow line end), 2026-10-27
+    entrance_gap_half: 0.10   # 0.17 -> 0.15 (2026-10-27) -> 0.10 by request (turn 5 cm sooner past the yellow line end), 2026-11-14
 
 level_crossing_mission:
   ros__parameters:
@@ -168,6 +171,10 @@ level_crossing_mission:
     # is first seen down, go on 2 s after it was last seen down.
     use_laser: false
     open_time: 2.0
+    # Camera only: after the bar is first seen down keep going up the lane for
+    # 1.6 s before standing (2026-11-14, by request: 1.5 -> 1.6); 0 stops at once.
+    approach_time: 1.6
+    approach_speed: 0.07      # = 11 cm in 1.6 s; the bar is lost to the camera ~35 cm from it
     stop_gap: 0.12
     hold_gain: 0.6
     hold_speed: 0.15
@@ -203,6 +210,10 @@ tunnel_mission:
     front_trigger: 0.60
     approach_speed: 0.20      # 0.10 -> 0.20 (2026-11-10): as fast as the lane follower
     approach_max: 1.2
+    # Once in and dark, drive straight on for 1 s before turning to the exit
+    # (2026-11-14, by request); 0 turns at once.
+    advance_time: 1.0
+    advance_speed: 0.15       # = 15 cm in 1 s
 
 # ---- forward camera detectors (TUNE under the venue's lights) ----
 # Watch /detect/image_sign, /detect/image_traffic_light,

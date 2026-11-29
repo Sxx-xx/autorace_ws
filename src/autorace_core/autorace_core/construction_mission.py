@@ -287,6 +287,9 @@ class ConstructionMission(Node):
         # was rear_clearance behind left the robot turned off the road with no
         # line in view (2026-10-10).
         self.declare_parameter('last_obstacle_release', 0.0)
+        # Left turns are made this much harder from the last obstacle on (the
+        # one before it passed), up to max_angular: the last turn of the zone.
+        self.declare_parameter('last_left_gain', 1.0)
         self.declare_parameter('white_across_reach', 0.45)
         self.declare_parameter('white_across_angle', 1.05)
         # The manager repeats the activation; without it the mission is over.
@@ -332,6 +335,7 @@ class ConstructionMission(Node):
         self.next_obstacle_distance = value('next_obstacle_distance')
         self.max_road_angle = value('max_road_angle')
         self.last_obstacle_release = value('last_obstacle_release')
+        self.last_left_gain = value('last_left_gain')
         self.white_across_reach = value('white_across_reach')
         self.white_across_angle = value('white_across_angle')
         self.active_timeout = value('active_timeout')
@@ -938,7 +942,7 @@ class ConstructionMission(Node):
             if not self.by_the_lane:
                 self.get_logger().info('Construction: obstacles passed, steering by the lane.')
                 self.by_the_lane = True
-            self.pub_cmd_vel.publish(self.arc(*self.lane_target))
+            self.pub_cmd_vel.publish(self.harder_left(self.arc(*self.lane_target), passed))
             return
         self.by_the_lane = False
 
@@ -952,9 +956,17 @@ class ConstructionMission(Node):
         path_across = (smooth - ROW_0) * RES
 
         heading = wrap(yaw - self.direction)
-        self.pub_cmd_vel.publish(self.steer(path_along, path_across, heading))
+        twist = self.harder_left(self.steer(path_along, path_across, heading), passed)
+        self.pub_cmd_vel.publish(self.within_road_angle(twist, heading))
         if self.publish_debug:
             self.publish_debug_image(cost, blocked, path_along, path_across, heading)
+
+    def harder_left(self, twist, passed):
+        """From the last obstacle on, turn left last_left_gain times as hard."""
+        last = self.obstacle_count > 0 and passed >= self.obstacle_count - 1
+        if last and twist.angular.z > 0.0:
+            twist.angular.z = min(self.max_angular, twist.angular.z * self.last_left_gain)
+        return twist
 
     def steer(self, path_along, path_across, heading):
         """Drive the arc through the point of the path `lookahead` away."""

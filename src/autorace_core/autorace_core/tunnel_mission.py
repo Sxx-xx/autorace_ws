@@ -55,6 +55,8 @@ again, to twice the darkest it was over the last seconds.
     approach  square to the entry wall, through the entrance's middle, until
               the doorway has been passed and it is dark (approach_max metres
               at most: then the mission is skipped and the lane follower goes on)
+    advance   straight on for advance_time seconds once in and dark (0: turn at once),
+              so the turn is made further from the entry wall
     turn      on the spot, to face the exit (45 deg to the left from the entrance)
     drive     through the tunnel to the exit, along the straight line to it,
               round whatever stands on it (A*)
@@ -195,6 +197,9 @@ class TunnelMission(Node):
         self.declare_parameter('turn_rate', 0.8)
         self.declare_parameter('turn_tolerance', 0.05)
         self.declare_parameter('turn_timeout', 5.0)
+        # Once in and dark, drive straight on this long before the turn (0: turn at once).
+        self.declare_parameter('advance_time', 0.0)
+        self.declare_parameter('advance_speed', 0.10)
         # The entry wall seen from outside: a straight run of returns across
         # the way, from ahead-left (the entrance is at its right end), within
         # front_wall_angle of square, at least front_wall_points returns over
@@ -261,6 +266,9 @@ class TunnelMission(Node):
         self.turn_tolerance = value('turn_tolerance')
         self.turn_timeout = value('turn_timeout')
         self.turn_start = 0.0
+        self.advance_time = value('advance_time')
+        self.advance_speed = value('advance_speed')
+        self.advance_start = 0.0
         self.front_wall_trigger = value('front_wall_trigger')
         self.front_wall_ahead = value('front_wall_ahead')
         self.front_wall_left = value('front_wall_left')
@@ -322,6 +330,10 @@ class TunnelMission(Node):
             Image, '/camera/image_raw', self.callback_image, qos_profile_sensor_data)
         self.pub_cmd_vel = self.create_publisher(Twist, '/cmd_vel/mission', 1)
         self.pub_done = self.create_publisher(Bool, '/autorace/mission/tunnel/done', 1)
+        # Handing the driving back: the lane controller gave up searching 8 s after the lane
+        # went out of sight, deep in the tunnel, and does not start again unless told.
+        self.pub_lane_resume = self.create_publisher(Bool, '/control/lane_resume', 1)
+        self.resume_sent = False
         # The approach found no tunnel: the manager goes back to lane following
         # without counting the mission done.
         self.pub_skipped = self.create_publisher(Bool, '/autorace/mission/tunnel/skipped', 1)
@@ -475,6 +487,7 @@ class TunnelMission(Node):
                     # Not through the doorway yet: up to it, square to the
                     # entry wall if one is in view, straight on if not.
                     self.phase = 'approach'
+                    self.resume_sent = False
                     self.approach_from = self.travelled
                     self.approach_yaw = None if self.odom_pose is None else self.odom_pose[2]
                     self.approach_target = None
@@ -504,8 +517,13 @@ class TunnelMission(Node):
         self.hits[:] = 0.0
         self.path = None
         self.light = False
-        self.phase = 'turn'
         self.turn_start = self.now()
+        if self.advance_time > 0.0:
+            self.get_logger().info('Tunnel: driving on %.1f s before the turn.' % self.advance_time)
+            self.phase = 'advance'
+            self.advance_start = self.turn_start
+        else:
+            self.phase = 'turn'
 
     def callback_odom(self, msg):
         position = msg.pose.pose.position
@@ -598,7 +616,7 @@ class TunnelMission(Node):
             elif front is not None:
                 self.aim(front)     # while the wall is in view; then what it last said
             return
-        if self.phase not in ('turn', 'drive', 'align'):
+        if self.phase not in ('advance', 'turn', 'drive', 'align'):
             return
 
         inside = self.in_tunnel(points)
@@ -881,6 +899,10 @@ class TunnelMission(Node):
             self.pose = None
             return
         if self.phase == 'done':
+            if not self.resume_sent:
+                self.resume_sent = True
+                self.pub_lane_resume.publish(Bool(data=True))
+                self.get_logger().info('Tunnel: driving handed back to the lane follower.')
             self.pub_done.publish(Bool(data=True))
             return
         if self.phase == 'skipped':
@@ -906,6 +928,13 @@ class TunnelMission(Node):
             self.phase = 'done'
             return
         twist = Twist()
+        if self.phase == 'advance':
+            if now - self.advance_start < self.advance_time:
+                twist.linear.x = 0.0 if self.something_ahead() else self.advance_speed
+                self.pub_cmd_vel.publish(twist)
+                return
+            self.phase = 'turn'
+            self.turn_start = now
         if self.phase == 'turn':
             bearing = math.atan2(self.left - 0.12 - y, self.exit_x - x)
             error = wrap(bearing - heading)
