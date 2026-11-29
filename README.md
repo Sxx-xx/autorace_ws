@@ -102,6 +102,10 @@ diff -u src/turtlebot3_autorace/turtlebot3_autorace_detect/turtlebot3_autorace_d
 # Pi: 베이스, 라이다, 두 카메라 (로그와 pid 는 Pi 의 홈에). 부팅 뒤 1 분 기다렸다가.
 ssh dd@turtlebot1.local '~/start_all.sh'      # "wifi Power save: off" 와 "started: ..." 가 나와야 한다
 
+# PC: 인터넷 없는 공유기(ipTIME)에서는 Pi 가 시계를 못 맞춘다 (11/13: 149 초 늦음). Pi 부팅 때마다.
+# PC 의 시간 서버(tools/pc_time_server.py)를 띄우고 Pi 시계를 맞춘 뒤 오차를 잰다 (0.05 초 안, Pi sudo 비밀번호 한 번).
+tools/pi_set_clock.sh                         # 이름이 안 풀리면 tools/pi_set_clock.sh dd@192.168.0.x
+
 # PC: 매번 부팅 뒤 로봇을 가만히 두고 자이로 보정 (안 하면 서 있어도 헤딩이 초당 9° 돈다)
 ros2 service call /reset std_srvs/srv/Trigger "{}"
 
